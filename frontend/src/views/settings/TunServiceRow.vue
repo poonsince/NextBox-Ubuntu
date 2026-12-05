@@ -23,9 +23,11 @@ const status = computed(() => {
     case 'stopped':
       return { cls: 'bad', text: t('已安装，未运行') }
     case 'notAllowed':
-      return { cls: 'bad', text: t('由其他 Windows 账户安装') }
+      return { cls: 'bad', text: state.app?.platform.os === 'linux' ? t('当前账户尚未授权') : t('由其他 Windows 账户安装') }
     case 'outdated':
       return { cls: 'mid', text: i.usable ? t('运行中，可以更新') : t('需要更新') }
+    case 'busy':
+      return { cls: 'mid', text: t('其他会话正在使用') }
     case 'error':
       return { cls: 'bad', text: t('无法连接') }
   }
@@ -34,6 +36,7 @@ const status = computed(() => {
 
 const installLabel = computed(() => {
   const i = info.value
+  if (state.app?.platform.os === 'linux') return t('授权当前账户')
   if (!i?.installed) return t('安装服务')
   if (i.problem === 'notAllowed') return t('允许当前账户使用')
   if (i.problem === 'outdated') return t('更新服务')
@@ -51,7 +54,7 @@ async function install() {
 async function uninstall() {
   const ok = await confirmDialog(
     t('卸载 NextBox 服务'),
-    t('会停止并删除服务，并删除 {0} 文件夹。之后使用 TUN 模式需要以管理员身份运行 NextBox，开机自启改回普通启动项。', info.value?.dir ?? ''),
+    state.app?.platform.os === 'linux' ? t('停用当前账户的 TUN 服务授权。服务软件仍由包管理器管理；普通代理不受影响。') : t('会停止并删除服务，并删除 {0} 文件夹。之后使用 TUN 模式需要以管理员身份运行 NextBox，开机自启改回普通启动项。', info.value?.dir ?? ''),
     true,
     t('卸载'),
   )
@@ -73,21 +76,25 @@ async function uninstall() {
       <span class="spacer" />
       <button class="btn ghost small icon" :title="t('刷新')" @click="refresh"><Icon name="refresh" :size="13" /></button>
     </div>
-    <p class="faint text">
+    <p v-if="state.app?.platform.os !== 'linux'" class="faint text">
       {{ t('可选。安装一个 Windows 服务，由它以系统权限运行 TUN 模式的内核：只在安装和卸载时需要一次管理员授权，之后开启 TUN 模式不用再以管理员身份运行 NextBox，开机自启也改由服务在你登录 Windows 时启动 NextBox，不受启动项管理影响。') }}
     </p>
-    <p class="faint text">
+    <p v-if="state.app?.platform.os !== 'linux'" class="faint text">
       {{ t('安装位置：') }}<span class="mono path">{{ info?.dir || 'C:\\Program Files\\NextBox Service' }}</span>{{ t('（服务程序和一份内核，只有管理员能修改）。不想安装也没关系：以管理员身份运行 NextBox 一样可以使用 TUN 模式。') }}
     </p>
-    <p v-if="info && !info.canInstall" class="warn-line"><Icon name="warn" :size="13" /> {{ t('程序目录的 core 文件夹里缺少 NextBoxService.exe，请重新下载完整的 NextBox。') }}</p>
+    <p v-if="state.app?.platform.os !== 'linux' && info && !info.canInstall" class="warn-line"><Icon name="warn" :size="13" /> {{ t('程序目录的 core 文件夹里缺少 NextBoxService.exe，请重新下载完整的 NextBox。') }}</p>
     <p v-if="info?.problem === 'outdated'" class="faint text">{{ t('服务来自另一个版本的 NextBox，或使用的内核和程序目录里的不同。点「更新服务」同步。') }}</p>
     <p v-if="info?.problem === 'error' && info.detail" class="warn-line"><Icon name="warn" :size="13" /> {{ info.detail }}</p>
+    <p v-if="state.app?.platform.os === 'linux'" class="faint text">
+      {{ t('Ubuntu TUN 使用经授权的系统服务；界面始终以普通用户运行。安装和更新通过 deb 软件包完成。') }}
+    </p>
+    <p v-if="(info?.problem === 'unavailable' || info?.problem === 'busy')" class="warn-line">{{ info.detail }}</p>
     <div class="actions">
       <button class="btn small primary" :disabled="!!busy || !info?.canInstall" @click="install">
         <Icon name="admin" :size="13" /> {{ busy === 'install' ? t('请在弹出的窗口中授权…') : installLabel }}
       </button>
       <button v-if="info?.installed" class="btn small danger" :disabled="!!busy" @click="uninstall">
-        {{ busy === 'uninstall' ? t('请在弹出的窗口中授权…') : t('卸载服务') }}
+        {{ busy === 'uninstall' ? t('处理中…') : state.app?.platform.os === 'linux' ? t('停用当前账户') : t('卸载服务') }}
       </button>
       <span v-if="state.app?.elevated" class="faint small">{{ t('当前以管理员身份运行，TUN 模式不经过服务') }}</span>
     </div>

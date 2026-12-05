@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove|upgrade|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            # KillMode=control-group also stops the service-owned core.
+            deb-systemd-invoke stop nextbox-service.service
+        fi
+        ;;
+esac
+exit 0

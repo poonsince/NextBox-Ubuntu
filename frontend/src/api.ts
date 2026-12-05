@@ -177,7 +177,7 @@ export interface ExitInfo {
 export interface AutoStartStatus {
   enabled: boolean
   ok: boolean
-  method: '' | 'run' | 'task' | 'service'
+  method: '' | 'run' | 'task' | 'service' | 'xdg'
   problem: '' | 'missing' | 'moved' | 'disabled' | 'tun' | 'user' | 'error'
   detail?: string
   /** the program sits where Windows may not find it at the next start */
@@ -312,6 +312,14 @@ export interface ChainInput {
 }
 
 export interface AppState {
+	platform: {
+	  os: string
+	  guiElevation: boolean
+	  accountEncryption: string
+	  systemProxy: boolean
+	  autostart: boolean
+	  trayAvailable: boolean
+	}
   version: string
   running: boolean
   runningId: number
@@ -330,7 +338,8 @@ export interface AppState {
   groups: Group[]
   /** the node list waits for its start-up password */
   locked: boolean
-  encryption: '' | 'windows' | 'password'
+  encryption: '' | 'windows' | 'keyring' | 'password' | 'unsupported'
+  lockReason: string
 }
 
 export interface Connection {
@@ -370,7 +379,7 @@ export interface ServiceInfo {
   usable: boolean
   dir: string
   version?: string
-  problem?: '' | 'stopped' | 'notAllowed' | 'outdated' | 'error'
+  problem?: '' | 'stopped' | 'notAllowed' | 'outdated' | 'error' | 'unavailable' | 'busy'
   detail?: string
   canInstall: boolean
 }

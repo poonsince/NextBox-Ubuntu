@@ -69,13 +69,6 @@ func NewApp() *App {
 	return &App{baseDir: base, logs: newLogBuffer(2000)}
 }
 
-func (a *App) dataDir() string    { return filepath.Join(a.baseDir, "config") }
-func (a *App) runDir() string     { return filepath.Join(a.dataDir(), "run") }
-func (a *App) cacheDir() string   { return filepath.Join(a.dataDir(), "cache") } // latency tests
-func (a *App) ruleSetDir() string { return filepath.Join(a.dataDir(), "rule-set") }
-func (a *App) logDir() string     { return filepath.Join(a.dataDir(), "logs") }
-func (a *App) corePath() string   { return filepath.Join(a.baseDir, "core", sys.CoreBinaryName()) }
-
 // ---------------------------------------------------------------- lifecycle
 
 func (a *App) startup(ctx context.Context) {
@@ -85,7 +78,8 @@ func (a *App) startup(ctx context.Context) {
 		wruntime.MessageDialog(ctx, wruntime.MessageDialogOptions{
 			Type: wruntime.ErrorDialog, Title: "NextBox", Message: i18n.T("读取配置失败: ") + err.Error(),
 		})
-		st, _ = store.Open(filepath.Join(os.TempDir(), "NextBox"))
+		wruntime.Quit(ctx)
+		return
 	}
 	a.store = st
 	s := st.Settings()
@@ -116,7 +110,7 @@ func (a *App) startup(ctx context.Context) {
 	go a.backgroundLoop(ctx)
 	sys.OnSessionEnd(a.onSessionEnd)
 	switch {
-	case a.autoStarted && st.Locked():
+	case st.Locked():
 		// the start-up password is needed before anything else
 		a.autoStartFailed("locked", "")
 	case a.autoStarted && s.AutoStartConnect && st.SelectedID() == 0:
@@ -173,8 +167,13 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	a.mu.Lock()
 	quitting := a.quitting
 	a.mu.Unlock()
-	if !quitting && a.store != nil && a.store.Settings().CloseToTray && a.trayReady() {
-		wruntime.WindowHide(a.ctx)
+	if !quitting && a.store != nil && a.store.Settings().CloseToTray {
+		if a.trayReady() {
+			wruntime.WindowHide(a.ctx)
+		} else {
+			a.ShowWindow()
+			a.emitError(i18n.T("当前桌面没有可用托盘，窗口保持打开。请用「退出」结束 NextBox。"))
+		}
 		return true
 	}
 	return false
@@ -232,15 +231,17 @@ func (a *App) log(line string) {
 // ---------------------------------------------------------------- state
 
 type StateInfo struct {
-	Version        string `json:"version"`
-	Running        bool   `json:"running"`
-	RunningID      int64  `json:"runningId"`
-	SelectedID     int64  `json:"selectedId"`
-	CurrentGroupID int64  `json:"currentGroupId"`
-	StartedAt      int64  `json:"startedAt"`
-	Testing        bool   `json:"testing"`
-	ProxyMode      string `json:"proxyMode"` // "", "system" or "tun"
-	Elevated       bool   `json:"elevated"`
+	LockReason     string           `json:"lockReason"`
+	Platform       sys.PlatformInfo `json:"platform"`
+	Version        string           `json:"version"`
+	Running        bool             `json:"running"`
+	RunningID      int64            `json:"runningId"`
+	SelectedID     int64            `json:"selectedId"`
+	CurrentGroupID int64            `json:"currentGroupId"`
+	StartedAt      int64            `json:"startedAt"`
+	Testing        bool             `json:"testing"`
+	ProxyMode      string           `json:"proxyMode"` // "", "system" or "tun"
+	Elevated       bool             `json:"elevated"`
 	// ServiceReady: the NextBox service can run TUN mode (see servicemode.go)
 	ServiceReady bool           `json:"serviceReady"`
 	CoreFound    bool           `json:"coreFound"`
@@ -278,6 +279,9 @@ func (a *App) GetState() StateInfo {
 	info.Groups = a.store.Groups()
 	info.Locked = a.store.Locked()
 	info.Encryption = a.store.Encryption()
+	info.LockReason = a.store.LockReason()
+	info.Platform = sys.Platform()
+	info.Platform.TrayAvailable = a.trayReady()
 	return info
 }
 
@@ -385,8 +389,7 @@ func (a *App) Quit() {
 
 // CloseWindow is the title bar close button.
 func (a *App) CloseWindow() {
-	if a.store.Settings().CloseToTray && a.trayReady() {
-		wruntime.WindowHide(a.ctx)
+	if a.beforeClose(a.ctx) {
 		return
 	}
 	a.Quit()

@@ -510,6 +510,8 @@ function boltTitle(p: Profile) {
 }
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
   align-items: center;
   gap: 8px;
 }
@@ -522,12 +524,14 @@ function boltTitle(p: Profile) {
 }
 .title b {
   font-size: 16px;
+  overflow-wrap: anywhere;
 }
 .title span {
   font-size: 11px;
 }
 .toolbar .search {
   width: 200px;
+  max-width: 100%;
 }
 
 /* The header sits in a box with exactly the same horizontal geometry as the
@@ -907,6 +911,55 @@ function boltTitle(p: Profile) {
   50% {
     transform: scale(0.75);
     opacity: 0.5;
+  }
+}
+
+@media (max-width: 1000px) {
+  .title {
+    flex-basis: 100%;
+  }
+  .toolbar .search {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .list-head-wrap {
+    display: none;
+  }
+  .node {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    height: auto;
+    min-height: 92px;
+    gap: 8px 10px;
+    padding: 12px;
+  }
+  .radio {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .node-name {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+  .node-type,
+  .traffic {
+    display: none;
+  }
+  .node-server,
+  .node-route {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .lat {
+    grid-column: 2;
+    grid-row: 3;
+    text-align: left;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .node-actions {
+    grid-column: 3;
+    grid-row: 3;
+    opacity: 1;
   }
 }
 </style>

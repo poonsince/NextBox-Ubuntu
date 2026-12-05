@@ -4,7 +4,7 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   build: {
-    target: 'chrome105',
+    target: ['es2020', 'safari15'],
     chunkSizeWarningLimit: 1024,
   },
 })

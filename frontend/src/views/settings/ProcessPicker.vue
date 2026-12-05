@@ -9,6 +9,7 @@ import Modal from '../../components/Modal.vue'
 import Icon from '../../components/Icon.vue'
 import { api, type RunningProgram } from '../../api'
 import { toast } from '../../util'
+import { state } from '../../state'
 
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ have?: string[] }>()
@@ -34,14 +35,15 @@ watch(open, (v) => {
   load()
 })
 
-const haveSet = computed(() => new Set((props.have ?? []).map((v) => v.toLowerCase())))
+const matchKey = (v: string) => state.app?.platform.os === 'linux' ? v : v.toLowerCase()
+const haveSet = computed(() => new Set((props.have ?? []).map(matchKey)))
 const shown = computed(() => {
   const q = query.value.trim().toLowerCase()
   return list.value.filter((p) => !q || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
 })
 const isPicked = (name: string) => picked.value.includes(name)
 function toggle(name: string) {
-  if (haveSet.value.has(name.toLowerCase())) return
+  if (haveSet.value.has(matchKey(name))) return
   picked.value = isPicked(name) ? picked.value.filter((n) => n !== name) : [...picked.value, name]
 }
 
@@ -50,7 +52,7 @@ async function browse() {
     toast((e as Error).message, 'error')
     return ''
   })
-  if (name && !isPicked(name) && !haveSet.value.has(name.toLowerCase())) picked.value = [...picked.value, name]
+  if (name && !isPicked(name) && !haveSet.value.has(matchKey(name))) picked.value = [...picked.value, name]
 }
 
 function done() {
@@ -61,7 +63,7 @@ function done() {
 
 <template>
   <Modal v-model="open" :title="t('选择程序')" :width="520">
-    <p class="faint tip">{{ t('勾选正在运行的程序；不在运行的程序可以点「浏览」选择它的 .exe 文件。规则按程序文件名匹配。') }}</p>
+    <p class="faint tip">{{ state.app?.platform.os === 'linux' ? t('勾选可读取的运行程序，或浏览可执行文件。规则按程序文件名匹配；无法识别程序时继续匹配其他规则。') : t('勾选正在运行的程序；不在运行的程序可以点「浏览」选择它的 .exe 文件。规则按程序文件名匹配。') }}</p>
     <div class="tools">
       <div class="search">
         <Icon name="search" :size="14" />
@@ -75,14 +77,14 @@ function done() {
       <template v-else>
         <label
           v-for="p in shown"
-          :key="p.name"
+          :key="p.path"
           class="row"
-          :class="{ on: isPicked(p.name), have: haveSet.has(p.name.toLowerCase()) }"
+          :class="{ on: isPicked(p.name), have: haveSet.has(matchKey(p.name)) }"
           :title="p.path || p.name"
         >
-          <input type="checkbox" :checked="isPicked(p.name) || haveSet.has(p.name.toLowerCase())" :disabled="haveSet.has(p.name.toLowerCase())" @change="toggle(p.name)" />
+          <input type="checkbox" :checked="isPicked(p.name) || haveSet.has(matchKey(p.name))" :disabled="haveSet.has(matchKey(p.name))" @change="toggle(p.name)" />
           <b class="mono">{{ p.name }}</b>
-          <span class="faint ellipsis path">{{ haveSet.has(p.name.toLowerCase()) ? t('已在规则里') : p.path }}</span>
+          <span class="faint ellipsis path">{{ haveSet.has(matchKey(p.name)) ? t('已在规则里') : p.path }}</span>
         </label>
         <div v-if="!shown.length" class="faint none">{{ t('没有找到程序') }}</div>
       </template>

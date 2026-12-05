@@ -3,8 +3,8 @@
 # release packages (with the core built from source by scripts/build-core.ps1)
 # are made locally.
 #
-# The tests that need the core (config check, latency, node switching) skip
-# themselves here, as the core is not built.
+# The Windows job does not build the core. Ubuntu builds its pinned core and
+# candidate package; this build workflow is not a release acceptance workflow.
 name: Build
 
 on:
@@ -67,4 +67,103 @@ jobs:
           path: |
             build/bin/NextBox.exe
             build/bin/core/NextBoxService.exe
+          if-no-files-found: error
+
+  ubuntu-2204:
+    name: Ubuntu 22.04 amd64
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install official Ubuntu build and WebKitGTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
+            dpkg-dev binutils file python3 python3-gi gir1.2-gtk-3.0 hicolor-icon-theme \
+            desktop-file-utils libsecret-tools policykit-1 \
+            iproute2 nftables util-linux
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.8'
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install fixed Wails CLI and Go modules
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go mod download
+
+      - name: Build and require matching Linux core resources
+        run: |
+          ./scripts/build-core-linux.sh
+          ./scripts/verify-core-linux.sh
+
+      - name: Build X11 GUI and privileged service
+        run: |
+          ./scripts/build-linux.sh
+          go build -trimpath -tags webkit2_41 -o build/bin/nextbox-service -ldflags '-X main.Version=2.4.1' ./cmd/nextbox-service
+
+      - name: Vet and test with the required core present
+        shell: bash
+        run: |
+          python3 scripts/test-verify-go-tests.py
+          mkdir -p build/test-results
+          go vet -tags webkit2_41 ./...
+          go test -json -count=1 -tags webkit2_41 ./... | tee build/test-results/build.jsonl
+          python3 scripts/verify-go-tests.py --suite build build/test-results/build.jsonl
+          go test -race -tags webkit2_41 ./internal/app ./internal/core ./internal/service ./internal/sys
+
+      - name: Require real DoQ and HTTP3 DNS traffic and certificate rejection
+        shell: bash
+        run: |
+          ./scripts/test-dns-quic-linux.sh -json | tee build/test-results/dns-quic.jsonl
+          python3 scripts/verify-go-tests.py --suite dns-quic build/test-results/dns-quic.jsonl
+
+      - name: Require isolated TUN traffic and graceful cleanup
+        shell: bash
+        env:
+          NEXTBOX_TEST_TUN_NAMESPACE: "1"
+        run: |
+          go test -json -tags webkit2_41 ./internal/core -run '^TestTUNNamespaceTraffic$' -count=1 | tee build/test-results/tun.jsonl
+          python3 scripts/verify-go-tests.py --suite tun build/test-results/tun.jsonl
+
+      - name: Require isolated direct Naive H3 traffic
+        shell: bash
+        env:
+          NEXTBOX_TEST_PROTOCOL_NAMESPACE: "1"
+        run: |
+          go test -json -tags webkit2_41 ./internal/core -run '^TestProtocolNamespaceTraffic$' -count=1 | tee build/test-results/protocol-namespace.jsonl
+          python3 scripts/verify-go-tests.py --suite protocol-namespace build/test-results/protocol-namespace.jsonl
+
+      - name: Require isolated process identity and unavailable identity fallback
+        shell: bash
+        env:
+          NEXTBOX_TEST_PROCESS_NAMESPACE: "1"
+        run: |
+          go test -json -tags webkit2_41 ./internal/core -run '^TestProcessIdentityNamespaceTraffic$' -count=1 | tee build/test-results/process-namespace.jsonl
+          python3 scripts/verify-go-tests.py --suite process-namespace build/test-results/process-namespace.jsonl
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NextBox-ubuntu-22.04-candidate-test-results
+          path: build/test-results/*.jsonl
+          if-no-files-found: warn
+
+      - name: Assemble and verify Ubuntu package
+        run: ./scripts/build-deb.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NextBox-ubuntu-22.04-amd64-candidate
+          path: |
+            build/packages/*.deb
+            build/packages/*.deb.sha256
           if-no-files-found: error

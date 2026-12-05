@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/url"
 	"nextbox/internal/i18n"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 )
@@ -163,6 +165,15 @@ func (a *API) Connections(ctx context.Context) (*Connections, error) {
 	}
 	if v.Connections == nil {
 		v.Connections = []Connection{}
+	}
+	if runtime.GOOS == "linux" {
+		for i := range v.Connections {
+			// The core falls back to a UID in this field when executable
+			// lookup fails. A UID is not a program to display or match.
+			if !filepath.IsAbs(v.Connections[i].Metadata.ProcessPath) {
+				v.Connections[i].Metadata.ProcessPath = ""
+			}
+		}
 	}
 	return v, nil
 }

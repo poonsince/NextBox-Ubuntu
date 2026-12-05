@@ -33,7 +33,7 @@ type autoStartLog struct {
 
 const keepAutoStartRecords = 5
 
-func (a *App) autoStartLogPath() string { return filepath.Join(a.dataDir(), "autostart.json") }
+func (a *App) autoStartLogPath() string { return filepath.Join(a.stateDir(), "autostart.json") }
 
 func (a *App) readAutoStartLog() autoStartLog {
 	var l autoStartLog

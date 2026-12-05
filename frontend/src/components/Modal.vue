@@ -1,12 +1,12 @@
 <script setup lang="ts">
 const open = defineModel<boolean>({ required: true })
-withDefaults(defineProps<{ title: string; width?: number }>(), { width: 440 })
+withDefaults(defineProps<{ title: string; width?: number; aboveLock?: boolean }>(), { width: 440 })
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="open" class="mask" @mousedown.self="open = false">
+      <div v-if="open" class="mask" :class="{ 'above-lock': aboveLock }" @mousedown.self="open = false">
         <div class="modal" :style="{ width: width + 'px' }">
           <div class="modal-head">
             <span class="modal-title">{{ title }}</span>
@@ -35,6 +35,9 @@ withDefaults(defineProps<{ title: string; width?: number }>(), { width: 440 })
   display: grid;
   place-items: center;
   z-index: 50;
+}
+.mask.above-lock {
+  z-index: 100;
 }
 .modal {
   max-width: calc(100vw - 48px);

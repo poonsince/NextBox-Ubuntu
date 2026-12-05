@@ -179,6 +179,9 @@ func findPath(v any, at string) string {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, sub := range t {
+			if k == "process_path" || k == "process_path_regex" {
+				continue
+			}
 			if strings.HasSuffix(k, "_path") || (k == "path" && isFileish(at)) {
 				return at + "." + k
 			}

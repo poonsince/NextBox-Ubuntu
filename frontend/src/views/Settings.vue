@@ -282,10 +282,10 @@ function onScroll() {
 
     <main ref="scroller" class="content scroll" @scroll="onScroll">
       <Card id="sec-general" :title="t('常规')" :index="order('general')">
-        <div class="form-row">
+        <div class="form-row choice-row">
           <div class="label">{{ t('语言') }}<span class="hint">Language / 語言</span></div>
           <div class="control">
-            <Segmented v-model="form.language" style="width: 300px" :options="languages" />
+            <Segmented v-model="form.language" class="language-choice" wrap :options="languages" />
           </div>
         </div>
         <AutoStartRow v-model="form.autoStart" />
@@ -304,12 +304,13 @@ function onScroll() {
       </Card>
 
       <Card id="sec-appearance" :title="t('外观')" :index="order('appearance')">
-        <div class="form-row">
+        <div class="form-row choice-row">
           <div class="label">{{ t('主题') }}</div>
           <div class="control">
             <Segmented
               v-model="form.theme"
-              style="width: 240px"
+              class="theme-choice"
+              wrap
               :options="[
                 { value: 'auto', label: t('跟随系统') },
                 { value: 'light', label: t('浅色') },
@@ -353,8 +354,8 @@ function onScroll() {
       <Card id="sec-tun" :title="t('TUN 模式')" :index="order('tun')">
         <div v-if="!state.app?.elevated && !state.app?.serviceReady" class="warn">
           <Icon name="warn" :size="16" />
-          <span>{{ t('TUN 模式需要管理员权限，安装服务模式或以管理员运行。') }}</span>
-          <button class="btn small" @click="run(() => api.restartAsAdmin())">{{ t('以管理员身份重启') }}</button>
+          <span>{{ state.app?.platform.os === 'linux' ? t('TUN 模式需要已授权的系统服务，请在设置中检查服务状态并授权当前账户。') : t('TUN 模式需要管理员权限，安装服务模式或以管理员运行。') }}</span>
+          <button v-if="state.app?.platform.guiElevation" class="btn small" @click="run(() => api.restartAsAdmin())">{{ t('以管理员身份重启') }}</button>
         </div>
         <div class="form-row">
           <div class="label">{{ t('启用 TUN') }}<span class="hint">{{ t('接管所有程序的流量') }}</span></div>
@@ -659,6 +660,23 @@ function onScroll() {
 }
 .content {
   scroll-padding-top: 18px;
+}
+.choice-row {
+  flex-wrap: wrap;
+}
+.choice-row > .control {
+  flex: 1 1 300px;
+  max-width: 100%;
+}
+.language-choice,
+.theme-choice {
+  max-width: 100%;
+}
+.language-choice {
+  width: 300px;
+}
+.theme-choice {
+  width: 240px;
 }
 .form-row.sub {
   padding-left: 18px;

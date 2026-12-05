@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"nextbox/internal/keyring"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,9 +17,11 @@ import (
 // Windows account, which needs no password, or with a start-up password.
 // settings.json holds nothing secret and stays readable.
 const (
-	EncryptNone     = ""
-	EncryptWindows  = "windows"
-	EncryptPassword = "password"
+	EncryptNone        = ""
+	EncryptWindows     = "windows"
+	EncryptPassword    = "password"
+	EncryptKeyring     = "keyring"
+	EncryptUnsupported = "unsupported"
 )
 
 func (s *Store) profilesPath() string { return filepath.Join(s.Dir, "profiles.json") }
@@ -38,16 +41,29 @@ func (s *Store) loadProfiles() error {
 	case !encrypted:
 		return json.Unmarshal(b, &s.data)
 	case env.KDF == vault.KDFWindows:
+		s.encryption, s.locked, s.sealed = EncryptWindows, true, env
 		plain, err := vault.OpenWindows(env)
 		if err != nil {
-			return err
+			s.lockReason = err.Error()
+			return nil
 		}
+		s.locked = false
 		s.encryption = EncryptWindows
 		return json.Unmarshal(plain, &s.data)
-	default:
+	case env.KDF == vault.KDFKeyring:
+		s.encryption, s.locked, s.sealed, s.keyRef = EncryptKeyring, true, env, env.KeyRef
+		if err := s.unlockKeyring(false); err != nil {
+			s.lockReason = err.Error()
+		}
+		return nil
+	case env.KDF == vault.KDFPBKDF2:
 		s.encryption = EncryptPassword
 		s.locked = true
 		s.sealed = env
+		return nil
+	default:
+		s.encryption, s.locked, s.sealed = EncryptUnsupported, true, env
+		s.lockReason = "不支持的加密封装：" + env.KDF
 		return nil
 	}
 }
@@ -59,6 +75,8 @@ func (s *Store) encodeDataLocked() ([]byte, error) {
 		return nil, err
 	}
 	switch s.encryption {
+	case EncryptKeyring:
+		return vault.SealKeyring(plain, s.keyringKey, s.keyRef)
 	case EncryptWindows:
 		return vault.SealWindows(plain)
 	case EncryptPassword:
@@ -99,6 +117,12 @@ func (s *Store) Unlock(password string) error {
 	if !s.locked {
 		return nil
 	}
+	if s.encryption == EncryptKeyring {
+		return s.unlockKeyring(true)
+	}
+	if s.encryption != EncryptPassword {
+		return errors.New(s.lockReason)
+	}
 	plain, key, err := vault.Decrypt(s.sealed, password)
 	if errors.Is(err, vault.ErrPassword) {
 		return errors.New(i18n.T("密码错误"))
@@ -111,6 +135,7 @@ func (s *Store) Unlock(password string) error {
 		return err
 	}
 	s.data, s.key, s.locked, s.sealed = d, key, false, vault.Envelope{}
+	s.lockReason = ""
 	s.ensureGroupLocked()
 	return nil
 }
@@ -123,7 +148,14 @@ func (s *Store) SetEncryption(mode, password string) error {
 	if s.locked {
 		return errors.New(i18n.T("配置已锁定"))
 	}
+	oldKey, oldRing, oldRef := s.key, s.keyringKey, s.keyRef
 	switch mode {
+	case EncryptKeyring:
+		ref, key, err := keyring.Create()
+		if err != nil {
+			return err
+		}
+		s.keyRef, s.keyringKey, s.key = ref, key, nil
 	case EncryptNone, EncryptWindows:
 		s.key = nil
 	case EncryptPassword:
@@ -142,8 +174,31 @@ func (s *Store) SetEncryption(mode, password string) error {
 	s.encryption = mode
 	if err := s.saveDataLocked(); err != nil {
 		s.encryption = old
+		s.key, s.keyringKey, s.keyRef = oldKey, oldRing, oldRef
 		return err
 	}
+	return nil
+}
+
+func (s *Store) LockReason() string { s.mu.RLock(); defer s.mu.RUnlock(); return s.lockReason }
+
+// Caller holds s.mu, or is opening an unpublished Store.
+func (s *Store) unlockKeyring(interactive bool) error {
+	key, err := keyring.Lookup(s.sealed.KeyRef, interactive)
+	if err != nil {
+		return err
+	}
+	plain, err := vault.OpenKeyring(s.sealed, key)
+	if err != nil {
+		return err
+	}
+	var d data
+	if err = json.Unmarshal(plain, &d); err != nil {
+		return err
+	}
+	s.data, s.keyringKey, s.keyRef = d, key, s.sealed.KeyRef
+	s.locked, s.sealed, s.lockReason = false, vault.Envelope{}, ""
+	s.ensureGroupLocked()
 	return nil
 }
 

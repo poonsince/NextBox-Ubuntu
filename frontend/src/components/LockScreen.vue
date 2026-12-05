@@ -2,10 +2,13 @@
 // Shown at start-up when the node list is kept with a start-up password
 // (设置 → 数据与备份). Nothing else is usable until it is unlocked.
 import { t } from '../i18n'
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import PawLogo from './PawLogo.vue'
 import { api } from '../api'
+import { state } from '../state'
+const keyring = computed(() => state.app?.encryption === 'keyring')
+const supported = computed(() => keyring.value || state.app?.encryption === 'password')
 
 const password = ref('')
 const error = ref('')
@@ -15,7 +18,7 @@ const input = ref<HTMLInputElement>()
 onMounted(() => nextTick(() => input.value?.focus()))
 
 async function unlock() {
-  if (!password.value || busy.value) return
+  if ((!password.value && !keyring.value) || !supported.value || busy.value) return
   busy.value = true
   error.value = ''
   try {
@@ -35,16 +38,17 @@ async function unlock() {
     <form class="box" @submit.prevent="unlock">
       <span class="logo"><PawLogo :size="40" /></span>
       <div class="title">{{ t('NextBox 已锁定') }}</div>
-      <p class="faint">{{ t('节点和订阅已加密保存，请输入启动密码') }}</p>
-      <div class="field" :class="{ bad: error }">
+      <p class="faint">{{ state.app?.lockReason || t('节点和订阅已加密保存，请输入启动密码') }}</p>
+      <div v-if="!keyring && supported" class="field" :class="{ bad: error }">
         <Icon name="lock" :size="15" />
         <input ref="input" v-model="password" type="password" class="input" :placeholder="t('启动密码')" autocomplete="current-password" />
       </div>
       <div v-if="error" class="err">{{ error }}</div>
-      <button class="btn primary" type="submit" :disabled="!password || busy">
-        {{ busy ? t('正在解锁…') : t('解锁') }}
+      <button class="btn primary" type="submit" :disabled="(!password && !keyring) || !supported || busy">
+        {{ busy ? t('正在解锁…') : keyring ? t('解锁桌面密钥环并重试') : t('解锁') }}
       </button>
-      <p class="tip faint">{{ t('忘记密码时无法恢复节点。可以删除数据目录里的 profiles.json 重新开始，设置不受影响。') }}</p>
+      <p v-if="!keyring && supported" class="tip faint">{{ t('忘记密码时无法恢复节点。可以删除数据目录里的 profiles.json 重新开始，设置不受影响。') }}</p>
+    <p v-if="keyring" class="tip faint">{{ t('自动连接已暂停。已有数据必须先成功解锁，才能改用密码加密；密钥丢失时请使用已有备份。') }}</p>
     </form>
   </div>
 </template>

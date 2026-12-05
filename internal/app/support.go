@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -183,20 +184,64 @@ func (a *App) fetchURLRuleSet(client *http.Client, u, dest string) error {
 		f.Close()
 	}
 	if string(head) == "SRS" { // the magic of binary rule-sets
+		ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, a.corePath(), "rule-set", "decompile", "--output", os.DevNull, tmp)
+		sys.PrepareCmd(cmd)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("invalid binary rule-set: %s", strings.TrimSpace(string(b)))
+		}
 		return os.Rename(tmp, dest)
 	}
-	if err := compileRuleSet(a.ctx, a.corePath(), tmp, dest); err != nil {
-		// not a sing-box rule-set: a Clash rule provider?
-		body, _ := os.ReadFile(tmp)
-		src, cerr := clash.ProviderToSource(body)
-		if cerr == nil {
-			if cerr = os.WriteFile(tmp, src, 0o644); cerr == nil {
-				cerr = compileRuleSet(a.ctx, a.corePath(), tmp, dest)
+	body, err := os.ReadFile(tmp)
+	if err != nil {
+		return err
+	}
+	// A UTF-8 BOM is an encoding marker, not part of the first rule or JSON key.
+	text := bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
+	if len(text) != len(body) {
+		if err := os.WriteFile(tmp, text, 0o644); err != nil {
+			return err
+		}
+	}
+	trimmed := bytes.TrimSpace(text)
+	// Both source JSON and plain providers support leading line comments. Use
+	// the first actual content to select a parser, leaving JSON comments for
+	// the core and removing them before YAML provider decoding.
+	for {
+		if bytes.HasPrefix(trimmed, []byte("//")) {
+			if end := bytes.IndexByte(trimmed, '\n'); end >= 0 {
+				trimmed = bytes.TrimSpace(trimmed[end+1:])
+				continue
+			}
+			trimmed = nil
+		} else if bytes.HasPrefix(trimmed, []byte("/*")) {
+			if end := bytes.Index(trimmed[2:], []byte("*/")); end >= 0 {
+				trimmed = bytes.TrimSpace(trimmed[end+4:])
+				continue
 			}
 		}
-		if cerr != nil {
+		break
+	}
+	structured := len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[' || trimmed[0] == '<')
+	structured = structured || bytes.HasPrefix(trimmed, []byte("/*")) // an unterminated source comment
+	if structured {
+		// Structured input must pass source validation. In particular, an API
+		// error or HTML response must never fall through to the plain list parser.
+		// The core also accepts JSON source files with leading comments.
+		if err := compileRuleSet(a.ctx, a.corePath(), tmp, dest); err != nil {
 			return errors.New(i18n.T("不是 sing-box 规则集（.srs 或 .json），也不是 Clash 规则源: ") + err.Error())
 		}
+		return nil
+	}
+	src, err := clash.ProviderToSource(trimmed)
+	if err == nil {
+		if err = os.WriteFile(tmp, src, 0o644); err == nil {
+			err = compileRuleSet(a.ctx, a.corePath(), tmp, dest)
+		}
+	}
+	if err != nil {
+		return errors.New(i18n.T("不是 sing-box 规则集（.srs 或 .json），也不是 Clash 规则源: ") + err.Error())
 	}
 	return nil
 }

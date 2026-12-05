@@ -47,6 +47,7 @@ const mirrors = [
 
 const sceneOf = (id: string) => form.scenes.find((s) => s.id === id)
 const ruleMode = computed(() => form.routeMode === 'rule')
+const excludedTarget = computed(() => !form.tunEnabled ? t('直连') : state.app?.platform.os === 'linux' ? t('系统路由') : t('Windows 路由'))
 // how "bypass mainland China" resolves names (see ResolveDns.vue)
 const resolveLabel = computed(() => (form.bypassDns === 'direct' ? t('直连 DNS 解析') : t('接管 DNS 解析')))
 
@@ -317,7 +318,7 @@ const verdict = computed(() => {
   const m = match.value
   if (!m) return ''
   const where = m.target === 'final' ? finalLabel.value : targetLabel(m.target)
-  if (m.source === 'excluded') return t('在 TUN 排除网段里，不经过分流 → {0}', form.tunEnabled ? t('Windows 路由') : t('直连'))
+  if (m.source === 'excluded') return t('在 TUN 排除网段里，不经过分流 → {0}', excludedTarget.value)
   if (view.value !== 'path') {
     const app = m.source === 'rule' ? serviceOf(form.rules[m.index]?.app ?? '') : undefined
     switch (m.source) {
@@ -401,9 +402,10 @@ const verdict = computed(() => {
     <!-- ================================================================ path -->
     <template v-if="view === 'path'">
       <div class="path-head">
-        <span class="block-title">{{ t('路由路径') }}</span>
-        <span class="faint small">{{ t('共 {0} 步', pathItems.length + 2) }}</span>
-        <span class="spacer" />
+        <div class="path-caption">
+          <span class="block-title">{{ t('路由路径') }}</span>
+          <span class="faint small">{{ t('共 {0} 步', pathItems.length + 2) }}</span>
+        </div>
         <button class="btn ghost small" @click="textMode ? (textMode = false) : openText()">
           <Icon :name="textMode ? 'route' : 'edit'" :size="13" /> {{ textMode ? t('返回路径') : t('文本模式') }}
         </button>
@@ -420,7 +422,7 @@ const verdict = computed(() => {
               <b>{{ t('TUN 排除网段') }}</b>
               <span class="sub mono">{{ excluded.slice(0, 3).join('  ') }}{{ excluded.length > 3 ? t(' 等 {0} 个', excluded.length) : '' }}</span>
             </div>
-            <span class="to to-sys">{{ form.tunEnabled ? t('Windows 路由') : t('直连') }}</span>
+            <span class="to to-sys">{{ excludedTarget }}</span>
           </div>
         </div>
 
@@ -441,7 +443,7 @@ const verdict = computed(() => {
             v-for="(x, k) in pathItems"
             :key="x.i"
             class="stn"
-            :class="[stnClass(x.i + 1), pathSorter.classes(k), { android: x.r.kind === 'package', fresh: x.r === freshRule }]"
+            :class="[stnClass(x.i + 1), pathSorter.classes(k), { android: x.r.kind === 'package', fresh: x.r === freshRule, 'custom-rule': !isStep(x.r) }]"
             :style="pathSorter.style(k)"
             @pointerdown="pathSorter.start($event, k)"
             @focusout="leaveFresh($event, x.r)"
@@ -651,9 +653,17 @@ const verdict = computed(() => {
 }
 .path-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin: 16px 0 8px;
+}
+.path-caption {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  white-space: nowrap;
 }
 .block-title {
   font-weight: 700;
@@ -1037,5 +1047,79 @@ select.to-proxy {
 .mirror {
   margin-top: 10px;
   border-top: 1px dashed var(--line);
+}
+
+@media (max-width: 1000px) {
+  .path-caption {
+    flex-basis: 100%;
+  }
+  .stn.custom-rule {
+    height: auto;
+    padding: 3px 0;
+  }
+  .stn.custom-rule .box {
+    height: auto;
+    grid-template-columns: 14px minmax(0, 1fr) 38px 28px;
+    padding: 8px;
+  }
+  .stn.custom-rule .grip {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .stn.custom-rule .box > :deep(.what) {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+  .stn.custom-rule .box > :deep(.target) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .stn.custom-rule .box > :deep(.switch),
+  .stn.custom-rule .box > :deep(.android-tag) {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .stn.custom-rule .box > :deep(.danger) {
+    grid-column: 4;
+    grid-row: 2;
+  }
+  .stn.custom-rule .box > :deep(.what),
+  .rule > :deep(.what) {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .stn.custom-rule :deep(.value),
+  .rule :deep(.value) {
+    flex: 1 1 160px;
+    min-width: 120px;
+  }
+  .rule {
+    grid-template-columns: 14px 18px minmax(0, 1fr) 38px 28px;
+  }
+  .rule > .grip {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .rule > .num {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .rule > :deep(.what) {
+    grid-column: 3 / -1;
+    grid-row: 1;
+  }
+  .rule > :deep(.target) {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .rule > :deep(.switch),
+  .rule > :deep(.android-tag) {
+    grid-column: 4;
+    grid-row: 2;
+  }
+  .rule > :deep(.danger) {
+    grid-column: 5;
+    grid-row: 2;
+  }
 }
 </style>

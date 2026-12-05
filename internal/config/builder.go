@@ -11,6 +11,7 @@ import (
 	"nextbox/internal/i18n"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -334,6 +335,17 @@ func Build(in Input) (map[string]any, error) {
 		if excl, _ := ParseCIDRs(s.TunExclude); len(excl) > 0 {
 			inbounds[len(inbounds)-1].(map[string]any)["route_exclude_address"] = excl
 		}
+		if runtime.GOOS == "linux" {
+			tun := inbounds[len(inbounds)-1].(map[string]any)
+			tun["interface_name"] = "nextbox0"
+			tun["auto_redirect"] = true
+			tun["dns_mode"] = "hijack"
+			tun["iproute2_table_index"] = 20220
+			tun["iproute2_rule_index"] = 20220
+			tun["auto_redirect_input_mark"] = "0x4efc"
+			tun["auto_redirect_output_mark"] = "0x4efd"
+			tun["auto_redirect_reset_mark"] = "0x4efe"
+		}
 	}
 
 	// ---- route ----
@@ -440,6 +452,9 @@ func Build(in Input) (map[string]any, error) {
 			},
 			"cache_file": cacheFile,
 		},
+	}
+	if err := preparePlatformEndpoints(cfg); err != nil {
+		return nil, err
 	}
 	return cfg, nil
 }
@@ -701,7 +716,7 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 	if s.EnableIPv6 {
 		strategy = "prefer_ipv4"
 	}
-	return map[string]any{
+	cfg := map[string]any{
 		"log": map[string]any{"level": "error", "timestamp": true},
 		"dns": map[string]any{"servers": append([]any{directDNS}, subServers...), "strategy": strategy},
 		"inbounds": []any{map[string]any{
@@ -721,7 +736,11 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		"experimental": map[string]any{
 			"clash_api": map[string]any{"external_controller": clashAPI, "secret": secret},
 		},
-	}, nil
+	}
+	if err := preparePlatformEndpoints(cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
 func TestTag(id int64) string { return "node-" + strconv.FormatInt(id, 10) }
@@ -751,7 +770,7 @@ func parseDNS(addr, tag string) (map[string]any, error) {
 	if u.Hostname() == "" {
 		return nil, fmt.Errorf(i18n.T("无效 DNS 地址 %q"), addr)
 	}
-	types := map[string]string{"udp": "udp", "tcp": "tcp", "tls": "tls", "quic": "quic", "https": "https", "h3": "http3"}
+	types := map[string]string{"udp": "udp", "tcp": "tcp", "tls": "tls", "quic": "quic", "https": "https", "h3": "h3"}
 	typ, ok := types[strings.ToLower(u.Scheme)]
 	if !ok {
 		return nil, fmt.Errorf(i18n.T("不支持的 DNS 协议 %q"), u.Scheme)
@@ -764,7 +783,7 @@ func parseDNS(addr, tag string) (map[string]any, error) {
 		}
 		server["server_port"] = port
 	}
-	if (typ == "https" || typ == "http3") && u.Path != "" && u.Path != "/dns-query" {
+	if (typ == "https" || typ == "h3") && u.Path != "" && u.Path != "/dns-query" {
 		server["path"] = u.Path
 	}
 	return server, nil

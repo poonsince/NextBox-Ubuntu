@@ -53,8 +53,9 @@ const tun = computed({
   get: () => !!settings.value?.tunEnabled,
   set: (v) => {
     if (v && !state.app?.elevated && !state.app?.serviceReady) {
-      // both ways to get the rights are explained there
-      toast(t('TUN 模式需要管理员权限，安装服务模式或以管理员运行。'), 'info')
+      toast(state.app?.platform.os === 'linux'
+        ? t('TUN 模式需要已授权的系统服务，请在设置中检查服务状态并授权当前账户。')
+        : t('TUN 模式需要管理员权限，安装服务模式或以管理员运行。'), 'info')
       state.settingsSection = 'tun'
       state.page = 'settings'
       return
@@ -147,7 +148,7 @@ onUnmounted(() => {
 
 <template>
   <div class="page">
-    <aside class="side">
+    <aside class="side scroll">
       <div>
         <div class="side-title">{{ t('当前节点') }}</div>
         <div class="hero" @click="state.page = 'nodes'">
@@ -208,7 +209,7 @@ onUnmounted(() => {
           <div class="toggle" @click="tun = !tun">
             <Icon name="tun" :size="16" />
             <span class="toggle-label">{{ t('TUN 模式') }}</span>
-            <button v-if="!state.app?.elevated && !state.app?.serviceReady" class="admin-link" :title="t('TUN 模式需要管理员权限')" @click.stop="run(() => api.restartAsAdmin())">
+            <button v-if="state.app?.platform.guiElevation && !state.app?.elevated && !state.app?.serviceReady" class="admin-link" :title="t('TUN 模式需要管理员权限')" @click.stop="run(() => api.restartAsAdmin())">
               <Icon name="admin" :size="13" /> {{ t('提权') }}
             </button>
             <Switch v-model="tun" @click.stop />
@@ -316,6 +317,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.side {
+  overflow-y: auto;
+}
+.side > :not(.spacer) {
+  flex-shrink: 0;
+}
 .hero {
   position: relative;
   padding: 14px 34px 14px 14px;
@@ -660,5 +667,32 @@ onUnmounted(() => {
 .pop-leave-to {
   opacity: 0;
   transform: translateY(-4px);
+}
+
+@media (max-width: 1000px), (max-height: 720px) {
+  .home-content {
+    overflow-y: auto;
+  }
+  .home-content > * {
+    flex-shrink: 0;
+  }
+  .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .action {
+    height: auto;
+    min-height: 46px;
+    padding: 8px;
+  }
+  .stat b {
+    overflow-wrap: anywhere;
+  }
+  .grow {
+    flex: 1 0 160px;
+    min-height: 160px;
+  }
 }
 </style>

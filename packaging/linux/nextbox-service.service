@@ -1,0 +1,33 @@
+[Unit]
+Description=NextBox privileged TUN core service
+After=dbus.service systemd-logind.service
+Requires=dbus.service
+
+[Service]
+Type=dbus
+BusName=org.nextbox.Service1
+ExecStart=/usr/lib/nextbox/nextbox-service
+User=root
+Group=root
+RuntimeDirectory=nextbox
+RuntimeDirectoryMode=0700
+StateDirectory=nextbox
+StateDirectoryMode=0700
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+ReadWritePaths=/var/lib/nextbox /run/nextbox
+
+[Install]
+WantedBy=multi-user.target

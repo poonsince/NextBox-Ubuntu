@@ -18,6 +18,7 @@ import { state } from '../../state'
 import { run } from '../../util'
 
 const enabled = defineModel<boolean>({ required: true })
+const linux = computed(() => state.app?.platform.os === 'linux')
 const status = ref<AutoStartStatus>()
 const fixing = ref(false)
 let seq = 0
@@ -58,6 +59,7 @@ watch(
 )
 
 const methodTitle = computed(() => {
+  if (linux.value) return t('登录桌面后，通过当前用户的 XDG 自启动项运行')
   switch (status.value?.method) {
     case 'service':
       return t('登录 Windows 时由 NextBox 服务启动，不依赖启动项，任务管理器里也关不掉')
@@ -68,6 +70,8 @@ const methodTitle = computed(() => {
 })
 
 const problem = computed(() => {
+  if (linux.value && status.value?.problem === 'missing') return { title: t('没有加入桌面自启动项'), text: t('当前用户的 NextBox 自启动项不存在。'), fix: t('重新添加') }
+  if (linux.value && status.value?.problem === 'disabled') return { title: t('桌面自启动项已禁用或被修改'), text: t('修复将重新生成当前用户的 NextBox 自启动项。'), fix: t('重新启用') }
   if (status.value?.method === 'service' && status.value.problem) {
     return {
       title: t('NextBox 服务没有登记开机启动'),
@@ -154,7 +158,7 @@ async function fix() {
 
 <template>
   <div class="form-row autostart">
-    <div class="label">{{ t('开机自启') }}<span class="hint">{{ t('启动 Windows 后自动运行') }}</span></div>
+    <div class="label">{{ t('开机自启') }}<span class="hint">{{ linux ? t('登录桌面后自动运行') : t('启动 Windows 后自动运行') }}</span></div>
     <div class="control">
       <span v-if="enabled && last" class="last" :title="last.note">
         <span class="faint">{{ t('上次开机') }} {{ last.at }}</span>
@@ -165,7 +169,7 @@ async function fix() {
       <template v-if="enabled && status">
         <span v-if="status.ok" :key="result" class="status ok" :class="{ still: !animate }" :title="methodTitle">
           <svg viewBox="0 0 24 24"><circle class="ring" cx="12" cy="12" r="9" /><path class="mark" d="M7.5 12.5 10.5 15.5 16.5 9" /></svg>
-          <span class="txt">{{ status.method === 'service' ? t('由 NextBox 服务启动') : t('已加入 Windows 启动项') }}</span>
+          <span class="txt">{{ linux ? t('已加入桌面自启动项') : status.method === 'service' ? t('由 NextBox 服务启动') : t('已加入 Windows 启动项') }}</span>
         </span>
         <span v-else :key="result" class="status bad" :class="{ still: !animate }">
           <svg viewBox="0 0 24 24"><circle class="ring" cx="12" cy="12" r="9" /><path class="mark" d="M9 9l6 6" /><path class="mark m2" d="M15 9l-6 6" /></svg>
@@ -181,7 +185,7 @@ async function fix() {
       <span>{{ problem.text }}</span>
     </div>
     <button class="btn small" :disabled="fixing" @click="fix">{{ fixing ? t('正在修复…') : problem.fix }}</button>
-    <button v-if="(status?.problem === 'tun' || status?.problem === 'user') && !state.app?.elevated" class="btn small" @click="run(() => api.restartAsAdmin())">{{ t('以管理员身份重启') }}</button>
+    <button v-if="state.app?.platform.guiElevation && (status?.problem === 'tun' || status?.problem === 'user') && !state.app?.elevated" class="btn small" @click="run(() => api.restartAsAdmin())">{{ t('以管理员身份重启') }}</button>
   </div>
   <div v-if="enabled && location" class="fail warn-box">
     <div>

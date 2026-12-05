@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+case "$1" in
+    configure)
+        deb-systemd-helper unmask nextbox-service.service >/dev/null || true
+        if deb-systemd-helper --quiet was-enabled nextbox-service.service; then
+            deb-systemd-helper enable nextbox-service.service >/dev/null
+        else
+            deb-systemd-helper update-state nextbox-service.service >/dev/null
+        fi
+        if [ -d /run/systemd/system ]; then
+            systemctl --system daemon-reload
+            # Reload bus policy before the service requests its well-known name.
+            invoke-rc.d dbus reload
+            deb-systemd-invoke start nextbox-service.service
+        fi
+        ;;
+esac
+exit 0

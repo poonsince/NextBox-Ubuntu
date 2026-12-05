@@ -1,15 +1,35 @@
-# build output; build/appicon.png and build/windows/icon.ico are committed
+# Build output; build/appicon.png and build/windows/icon.ico are committed
 # (from `go run ./cmd/genicon`) so wails build never falls back to its default icon
-build/bin/
+/build/bin/
+/build/test-results/
 
 # release packages are uploaded to GitHub Releases, not committed
-release/
+/release/
+/build/packages/
 
-frontend/node_modules/
-frontend/dist/*
-!frontend/dist/.gitkeep
-frontend/wailsjs/
-frontend/package.json.md5
+/frontend/node_modules/
+/frontend/dist/*
+!/frontend/dist/.gitkeep
+/frontend/wailsjs/
+/frontend/package.json.md5
+*.tsbuildinfo
 
 # go build output in the repository root
 /nextbox.exe
+/NextBox.exe
+/nextbox
+/NextBox
+/nextbox-service
+
+# Generated acceptance screenshots, logs and local caches
+/docs/ubuntu/evidence/
+__pycache__/
+*.py[cod]
+.cache/
+
+# Editor and desktop temporary files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

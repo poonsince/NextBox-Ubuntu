@@ -180,7 +180,9 @@ func nativeLoop() int {
 
 func nativeEnd() {
 	runSystrayExit()
-	instance.conn.Close()
+	if instance.conn != nil {
+		instance.conn.Close()
+	}
 }
 
 func quit() {
@@ -188,8 +190,7 @@ func quit() {
 }
 
 func nativeStart() {
-	systrayReady()
-	conn, err := dbus.SessionBus()
+	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		log.Printf("systray error: failed to connect to DBus: %v\n", err)
 		return
@@ -197,6 +198,8 @@ func nativeStart() {
 	err = notifier.ExportStatusNotifierItem(conn, path, newLeftRightNotifierItem())
 	if err != nil {
 		log.Printf("systray error: failed to export status notifier item: %v\n", err)
+		conn.Close()
+		return
 	}
 	err = menu.ExportDbusmenu(conn, menuPath, instance)
 	if err != nil {
@@ -271,7 +274,13 @@ func register() bool {
 }
 
 func stayRegistered() {
-	register()
+	var ready sync.Once
+	registerReady := func() {
+		if register() {
+			ready.Do(systrayReady)
+		}
+	}
+	registerReady()
 
 	conn := instance.conn
 	if err := conn.AddMatchSignal(
@@ -290,6 +299,7 @@ func stayRegistered() {
 
 	sc := make(chan *dbus.Signal, 10)
 	conn.Signal(sc)
+	defer conn.RemoveSignal(sc)
 
 	for {
 		select {
@@ -302,7 +312,7 @@ func stayRegistered() {
 
 			// sig.Body has the args, which are [name old_owner new_owner]
 			if s, ok := sig.Body[2].(string); ok && s != "" {
-				register()
+				registerReady()
 			}
 		case <-quitChan:
 			return

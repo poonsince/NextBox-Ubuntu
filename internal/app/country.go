@@ -21,7 +21,7 @@ const (
 	serverCountryTTL = 7 * 24 * time.Hour // server addresses rarely move
 )
 
-func (a *App) geoDBPath() string { return filepath.Join(a.dataDir(), "geoip.db") }
+func (a *App) geoDBPath() string { return filepath.Join(filepath.Dir(a.ruleSetDir()), "geoip.db") }
 
 // wantsExitLookup reports whether a URL test should also ask where the
 // node's traffic leaves: when the country comes from the exit IP and the

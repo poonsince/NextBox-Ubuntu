@@ -31,6 +31,7 @@ const (
 
 // Envelope is an encrypted document.
 type Envelope struct {
+	KeyRef     string `json:"keyRef,omitempty"`
 	App        string `json:"app"`
 	Encrypted  bool   `json:"encrypted"`
 	KDF        string `json:"kdf"`

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { t } from '../i18n'
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, nextTick, watch } from 'vue'
 import Icon from './Icon.vue'
 import PawLogo from './PawLogo.vue'
+import Modal from './Modal.vue'
 import { state, type Page } from '../state'
 import { api, rt } from '../api'
+import { toast } from '../util'
 
 const tabs: { id: Page; label: string; icon: string }[] = [
   { id: 'home', label: t('启动'), icon: 'home' },
@@ -31,6 +33,7 @@ let press: { x: number; y: number } | null = null
 let maximised = false
 async function syncMaximised() {
   maximised = !!(await w.runtime?.WindowIsMaximised?.())
+  if (state.app?.platform.os !== 'windows') return
   const flags = w.wails?.flags
   if (!flags) return
   flags.enableResize = !maximised
@@ -42,7 +45,11 @@ async function syncMaximised() {
 
 function onMouseDown(e: MouseEvent) {
   if (e.button !== 0 || (e.target as HTMLElement).closest('.tabs, .win')) return
-  if (!maximised && w.wails?.flags?.resizeEdge) return // let Wails resize from the top edge
+  if (state.app?.platform.os === 'windows' && !maximised && w.wails?.flags?.resizeEdge) return
+  // Keep the native resize margin usable on X11 without reading the
+  // Windows-specific Wails resize flags. Defer dragging until movement so
+  // the first press does not swallow a title-bar double click.
+  if (state.app?.platform.os === 'linux' && !maximised && (e.clientY < 6 || e.clientX < 6 || e.clientX > window.innerWidth - 6)) return
   e.stopPropagation() // keep Wails' own drag handler out of it
   const now = performance.now()
   const near = Math.abs(e.screenX - lastDown.x) < 6 && Math.abs(e.screenY - lastDown.y) < 6
@@ -68,17 +75,51 @@ function onMouseMove(e: MouseEvent) {
   }
 }
 
+const quitConfirm = ref(false)
+const quitPending = ref(false)
+const quitButton = ref<HTMLButtonElement | null>(null)
+const cancelButton = ref<HTMLButtonElement | null>(null)
+
+watch(quitConfirm, async (open) => {
+  await nextTick()
+  if (open) cancelButton.value?.focus()
+  else if (!quitPending.value) quitButton.value?.focus()
+})
+
+async function confirmQuit() {
+  if (quitPending.value) return
+  quitPending.value = true
+  quitConfirm.value = false
+  try {
+    await api.quit()
+  } catch (e) {
+    toast((e as Error).message, 'error')
+  } finally {
+    quitPending.value = false
+    await nextTick()
+    quitButton.value?.focus()
+  }
+}
+
+function cancelQuit(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !quitConfirm.value) return
+  quitConfirm.value = false
+  e.preventDefault()
+}
+
 const release = () => (press = null)
 onMounted(() => {
   window.addEventListener('mousemove', onMouseMove)
   window.addEventListener('mouseup', release)
   window.addEventListener('resize', syncMaximised)
+  window.addEventListener('keydown', cancelQuit)
   syncMaximised()
 })
 onUnmounted(() => {
   window.removeEventListener('mousemove', onMouseMove)
   window.removeEventListener('mouseup', release)
   window.removeEventListener('resize', syncMaximised)
+  window.removeEventListener('keydown', cancelQuit)
 })
 
 const hasUpdate = computed(() => !!(state.update?.app.hasUpdate || state.update?.core.hasUpdate))
@@ -88,7 +129,7 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
 </script>
 
 <template>
-  <header class="titlebar" @mousedown.capture="onMouseDown">
+  <header class="titlebar" style="--wails-draggable: no-drag" @mousedown.capture="onMouseDown">
     <div class="brand">
       <span class="logo"><PawLogo :size="22" /></span>
       <span class="name">NextBox</span>
@@ -114,14 +155,30 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
     </nav>
 
     <div class="win" style="--wails-draggable: no-drag">
+      <button ref="quitButton" class="win-btn quit" :title="t('退出 NextBox')" :aria-label="t('退出 NextBox')" :disabled="quitPending || quitConfirm" @click="quitConfirm = true">
+        <Icon name="power" :size="17" />
+      </button>
       <button class="win-btn" :title="t('最小化')" @click="rt.minimise()"><Icon name="minus" :size="16" /></button>
       <button class="win-btn" :title="t('最大化')" @click="rt.toggleMaximise()"><Icon name="maximize" :size="14" /></button>
       <button class="win-btn close" :title="t('关闭')" @click="api.closeWindow()"><Icon name="close" :size="16" /></button>
     </div>
   </header>
+  <Modal v-model="quitConfirm" :title="t('退出 NextBox')" :width="420" above-lock>
+    <p class="quit-message">{{ t('将断开 NextBox 代理、清除由 NextBox 设置的系统代理并关闭 TUN 模式，然后退出应用。确定退出吗？') }}</p>
+    <template #footer>
+      <button ref="cancelButton" class="btn" @click="quitConfirm = false">{{ t('取消') }}</button>
+      <button class="btn danger solid" @click="confirmQuit">{{ t('确认退出') }}</button>
+    </template>
+  </Modal>
 </template>
 
 <style scoped>
+.quit-message {
+  margin: 4px 0 8px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
 .titlebar {
   height: var(--titlebar);
   flex-shrink: 0;
@@ -233,6 +290,26 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
 }
 .win-btn:hover {
   background: rgba(255, 255, 255, 0.18);
+}
+.win-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+.win-btn.quit {
+  width: 36px;
+  margin-right: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+}
+.win-btn.quit:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.25);
+}
+.win-btn.quit:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.32);
+}
+.win-btn.quit:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .win-btn.close:hover {
   background: #e5484d;

@@ -2,13 +2,13 @@
 import { computed } from 'vue'
 
 const model = defineModel<string>({ required: true })
-const props = defineProps<{ options: { value: string; label: string }[] }>()
+const props = defineProps<{ options: { value: string; label: string }[]; wrap?: boolean }>()
 
 const index = computed(() => Math.max(0, props.options.findIndex((o) => o.value === model.value)))
 </script>
 
 <template>
-  <div class="seg" :style="{ '--n': options.length, '--idx': index }">
+  <div class="seg" :class="{ wrap }" :style="{ '--n': options.length, '--idx': index }">
     <span class="thumb" />
     <button
       v-for="o in options"
@@ -64,5 +64,15 @@ const index = computed(() => Math.max(0, props.options.findIndex((o) => o.value 
 .seg-btn.active {
   color: var(--accent);
   font-weight: 700;
+}
+.seg.wrap .seg-btn {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.4;
 }
 </style>

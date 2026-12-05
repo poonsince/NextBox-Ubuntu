@@ -204,6 +204,7 @@ func (a *App) stopLocked() {
 	a.mu.Lock()
 	proc := a.proc
 	a.proc = nil
+	a.tunActive = false
 	a.runningID = 0
 	a.loaded = nil
 	a.nodeTags, a.policyTags = nil, nil
@@ -212,10 +213,12 @@ func (a *App) stopLocked() {
 		a.stopTraffic = nil
 	}
 	a.mu.Unlock()
+	if err := a.applySystemProxy(store.Settings{}, false); err != nil {
+		a.log(i18n.T("恢复系统代理失败: ") + err.Error())
+	}
 	if proc == nil {
 		return
 	}
-	a.applySystemProxy(store.Settings{}, false)
 	proc.Stop()
 	a.store.Flush()
 	a.log(i18n.T("内核已停止"))
@@ -288,10 +291,12 @@ func (a *App) applySystemProxy(s store.Settings, enable bool) error {
 		if a.sysProxyAddr == "" {
 			return nil
 		}
-		err := sys.ClearSystemProxy(a.sysProxyAddr)
+		if err := sys.ClearSystemProxy(a.sysProxyAddr); err != nil {
+			// Keep ownership so a later disconnect or shutdown can retry.
+			return err
+		}
 		a.sysProxyAddr = ""
-		sys.SetProxyCleanup("")
-		return err
+		return sys.SetProxyCleanup("")
 	}
 	addr := proxyAddr(s)
 	if err := sys.SetSystemProxy(addr); err != nil {

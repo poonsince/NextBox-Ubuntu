@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -452,9 +453,13 @@ func (a *App) RunningPrograms() ([]sys.RunningProgram, error) {
 // PickProgram asks for a program file and returns its file name (what
 // process rules match), or "" when the dialog was cancelled.
 func (a *App) PickProgram() (string, error) {
+	filters := []wruntime.FileFilter{{DisplayName: i18n.T("程序") + " (*.exe)", Pattern: "*.exe"}}
+	if runtime.GOOS == "linux" {
+		filters = []wruntime.FileFilter{{DisplayName: i18n.T("程序"), Pattern: "*"}}
+	}
 	path, err := wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
 		Title:   i18n.T("选择程序"),
-		Filters: []wruntime.FileFilter{{DisplayName: i18n.T("程序") + " (*.exe)", Pattern: "*.exe"}},
+		Filters: filters,
 	})
 	if err != nil || path == "" {
 		return "", err

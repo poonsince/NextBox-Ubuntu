@@ -204,7 +204,7 @@ onUnmounted(() => clearInterval(timer))
               <span class="net" :class="c.metadata.network">{{ c.metadata.network.toUpperCase() }}</span>
               <span class="ellipsis mono" :title="target(c)">{{ target(c) }}</span>
             </span>
-            <span class="ellipsis" :title="c.metadata.processPath">{{ processName(c.metadata.processPath) || '—' }}</span>
+            <span class="ellipsis" :title="c.metadata.processPath || (state.app?.platform.os === 'linux' ? t('未能识别程序；此连接继续按其他规则匹配') : '')">{{ processName(c.metadata.processPath) || '—' }}</span>
             <span class="cell-route">
               <span class="cell-rule" :title="ruleText(c.rule)">
                 <span v-if="matchLabel(c).tag" class="tag">{{ matchLabel(c).tag }}</span>

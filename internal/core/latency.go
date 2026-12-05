@@ -107,6 +107,10 @@ func testBatch(ctx context.Context, bin, workDir string, s store.Settings, nodes
 			break
 		}
 		sem <- struct{}{}
+		if ctx.Err() != nil {
+			<-sem
+			break
+		}
 		wg.Add(1)
 		go func(n store.Profile) {
 			defer func() { <-sem; wg.Done() }()
@@ -138,6 +142,10 @@ func TCPPing(ctx context.Context, s store.Settings, nodes []store.Profile, p Pro
 			break
 		}
 		sem <- struct{}{}
+		if ctx.Err() != nil {
+			<-sem
+			break
+		}
 		wg.Add(1)
 		go func(n store.Profile) {
 			defer func() { <-sem; wg.Done() }()

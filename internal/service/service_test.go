@@ -8,13 +8,14 @@ import (
 // The config the service runs as LocalSystem may not read or write files of
 // the sender's choosing.
 func TestSanitize(t *testing.T) {
-	work, sets := `C:\svc\run`, `C:\svc\run\rule-set`
+	work := t.TempDir()
+	sets := filepath.Join(work, "rule-set")
 	ok := func() map[string]any {
 		return map[string]any{
 			"log":      map[string]any{"level": "info", "output": `C:\Windows\x.log`},
 			"services": []any{map[string]any{"type": "ssm-api"}},
 			"route": map[string]any{"rule_set": []any{
-				map[string]any{"type": "local", "tag": "geoip-cn", "format": "binary", "path": `D:\NextBox\config\rule-set\geoip-cn.srs`},
+				map[string]any{"type": "local", "tag": "geoip-cn", "format": "binary", "path": filepath.Join(t.TempDir(), "geoip-cn.srs")},
 			}},
 			"experimental": map[string]any{
 				"clash_api":  map[string]any{"external_controller": "127.0.0.1:9090", "secret": "x", "external_ui": `C:\Windows`},

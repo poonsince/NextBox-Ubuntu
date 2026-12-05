@@ -14,6 +14,7 @@ import { api, type ItemKind, type Rule, type RuleItem, type Target } from '../..
 import { addToItems, geoipOptions, geosites, itemKinds, parseItem, targetClass, targetOptions } from '../../policies'
 import Menu from '../../components/Menu.vue'
 import { toast, type MenuItem } from '../../util'
+import { state } from '../../state'
 
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ rule?: Rule }>()
@@ -28,7 +29,8 @@ const draft = reactive({ name: '', target: 'proxy' as Target, rows: [] as Row[] 
 const bulkOpen = ref(false)
 const bulk = ref('')
 const bulkErrors = ref<string[]>([])
-const bulkExample = [t('每行一个，例如：'), 'google.com', '1.2.3.0/24', 'chrome.exe', 'geosite:netflix', 'https://example.com/rules.srs'].join('\n')
+const linux = computed(() => state.app?.platform.os === 'linux')
+const bulkExample = computed(() => [t('每行一个，例如：'), 'google.com', '1.2.3.0/24', linux.value ? 'process:curl' : 'chrome.exe', 'geosite:netflix', 'https://example.com/rules.srs'].join('\n'))
 
 const listed = (k: ItemKind) => (k === 'geosite' ? geosites : k === 'geoip' ? geoipOptions() : null)
 const join = (k: ItemKind, v: string[]) => v.join(k === 'url' ? '\n' : ', ')
@@ -73,7 +75,7 @@ function setText(row: Row, text: string) {
   row.text = text
   row.values = split(row.kind, text)
 }
-const placeholder = (k: ItemKind) => itemKinds.find((x) => x.value === k)?.placeholder || ''
+const placeholder = (k: ItemKind) => k === 'process' && linux.value ? 'curl, firefox' : itemKinds.find((x) => x.value === k)?.placeholder || ''
 
 // ---- programs
 const pickerFor = ref<Row | null>(null)
@@ -170,7 +172,7 @@ function showCheck(u: string) {
       <textarea v-model="bulk" class="textarea mono" spellcheck="false" :placeholder="bulkExample" />
       <div v-for="e in bulkErrors" :key="e" class="err"><Icon name="warn" :size="12" /> {{ e }}</div>
       <div class="bulk-foot">
-        <span class="faint small">{{ t('不写类型时：网址是规则集网址，IP 是 IP 段，.exe 是程序，其余当作域名') }}</span>
+        <span class="faint small">{{ linux ? t('Linux 程序请写 process:程序名（例如 process:curl）；不写类型时，网址是规则集网址，IP 是 IP 段，其余当作域名。') : t('不写类型时：网址是规则集网址，IP 是 IP 段，.exe 是程序，其余当作域名') }}</span>
         <button class="btn small primary" :disabled="!bulk.trim()" @click="applyBulk">{{ t('加入') }}</button>
       </div>
     </div>

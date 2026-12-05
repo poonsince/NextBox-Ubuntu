@@ -33,7 +33,7 @@ function add(net: string) {
 <template>
   <div class="form-row top">
     <div class="label">
-      {{ t('TUN 排除网段') }}<span class="hint">{{ t('这些地址不进 TUN，按 Windows 原来的路由走') }}</span>
+      {{ t('TUN 排除网段') }}<span class="hint">{{ t('这些地址不进 TUN，按系统原来的路由走') }}</span>
     </div>
     <div class="control col">
       <textarea

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -24,7 +25,7 @@ import (
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const backupPlatform = "windows"
+const backupPlatform = runtime.GOOS
 
 type backupDoc struct {
 	App      string          `json:"app"`
@@ -436,6 +437,8 @@ func (a *App) SetEncryption(mode, password string) error {
 		return err
 	}
 	switch mode {
+	case store.EncryptKeyring:
+		a.log(i18n.T("节点和订阅已改为加密保存（桌面密钥环）"))
 	case store.EncryptWindows:
 		a.log(i18n.T("节点和订阅已改为加密保存（跟随 Windows 账户）"))
 	case store.EncryptPassword:

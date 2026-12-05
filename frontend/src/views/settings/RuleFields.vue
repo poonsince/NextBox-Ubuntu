@@ -14,6 +14,7 @@ import RuleSetEditor from './RuleSetEditor.vue'
 import type { Rule } from '../../api'
 import { androidKind, geoipOptions, geosites, itemsSummary, ruleKinds, targetClass, targetOptions } from '../../policies'
 import { promptDialog } from '../../util'
+import { state } from '../../state'
 
 const props = defineProps<{ rule: Rule; note?: string }>()
 defineEmits<{ remove: [] }>()
@@ -28,7 +29,9 @@ function setKind(kind: Rule['kind']) {
   else props.rule.values = []
 }
 const listed = () => (props.rule.kind === 'geosite' ? geosites : props.rule.kind === 'geoip' ? geoipOptions() : null)
-const placeholder = () => [...ruleKinds, androidKind].find((k) => k.value === props.rule.kind)?.placeholder || (props.rule.kind === 'geosite' ? 'netflix' : 'jp')
+const placeholder = () => props.rule.kind === 'process' && state.app?.platform.os === 'linux'
+  ? 'curl, firefox'
+  : [...ruleKinds, androidKind].find((k) => k.value === props.rule.kind)?.placeholder || (props.rule.kind === 'geosite' ? 'netflix' : 'jp')
 const android = () => props.rule.kind === 'package'
 const isSet = () => props.rule.kind === 'set'
 

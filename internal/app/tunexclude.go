@@ -28,6 +28,11 @@ type Adapter struct {
 	Networks []string `json:"networks"`
 }
 
+func exclusionAdapterEligible(it net.Interface) bool {
+	return it.Flags&net.FlagUp != 0 && it.Flags&net.FlagLoopback == 0 &&
+		!strings.EqualFold(it.Name, "NextBox") && it.Name != "nextbox0"
+}
+
 // ListAdapters lists the interfaces that are up and have an address,
 // except loopback and NextBox's own TUN interface.
 func (a *App) ListAdapters() []Adapter {
@@ -37,7 +42,7 @@ func (a *App) ListAdapters() []Adapter {
 	}
 	out := []Adapter{}
 	for _, it := range ifs {
-		if it.Flags&net.FlagUp == 0 || it.Flags&net.FlagLoopback != 0 || strings.EqualFold(it.Name, "NextBox") {
+		if !exclusionAdapterEligible(it) {
 			continue
 		}
 		addrs, _ := it.Addrs()

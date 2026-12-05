@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: NextBox
+Source: https://github.com/Efah-Dev/NextBox
+
+Files: *
+Copyright: NextBox contributors; original NekoBox contributors
+License: GPL-3.0-or-later
+ See licenses/NextBox-LICENSE for the complete license text.
+
+Comment:
+ Linux binaries include sing-box 1.14.4 (source commit recorded in core/manifest.json)
+ and the pinned cronet-go linux_amd64 library, used by Naive HTTP/2 and HTTP/3.
+ sing-box and cronet-go license files are included under licenses/.
+ NextBox is independent of SagerNet; the sing-box license includes an additional
+ naming clause. Embedded Go modules' available upstream license/notice files,
+ frontend dependency licenses and fonts' licenses are also under licenses/.
+ The installed build-info.json records exact component versions and binary hashes.
+ Full corresponding source must accompany any public GPL distribution or be made
+ available by its distributor under the applicable license terms.

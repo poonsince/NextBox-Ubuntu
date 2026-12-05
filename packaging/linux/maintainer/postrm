@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove)
+        deb-systemd-helper mask nextbox-service.service >/dev/null || true
+        ;;
+    purge)
+        deb-systemd-helper purge nextbox-service.service >/dev/null || true
+        deb-systemd-helper unmask nextbox-service.service >/dev/null || true
+        # Only this package's root-owned authorization state is removed on purge.
+        rm -rf /var/lib/nextbox
+        ;;
+esac
+case "$1" in
+    remove|purge|disappear)
+        if [ -d /run/systemd/system ]; then
+            systemctl --system daemon-reload
+            invoke-rc.d dbus reload
+        fi
+        ;;
+esac
+# Never inspect, overwrite, or remove any user's home directory.
+exit 0

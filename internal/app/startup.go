@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"nextbox/internal/i18n"
@@ -40,6 +41,9 @@ func (a *App) clearCache() {
 // time, so the system proxy goes first: a browser after the next boot must
 // not point at a port that is gone.
 func (a *App) onSessionEnd() {
+	a.opMu.Lock()
+	defer a.opMu.Unlock()
+	a.stopLocked()
 	a.applySystemProxy(store.Settings{}, false)
 	if a.store != nil {
 		a.store.Flush()
@@ -83,6 +87,9 @@ func (a *App) wantedAutoStart(s store.Settings) string {
 	if !s.AutoStart {
 		return ""
 	}
+	if runtime.GOOS == "linux" {
+		return "xdg"
+	}
 	if a.serviceReady() {
 		return autoStartService
 	}
@@ -97,6 +104,9 @@ func (a *App) wantedAutoStart(s store.Settings) string {
 
 func (a *App) applyAutoStart(s store.Settings) error {
 	method := a.wantedAutoStart(s)
+	if runtime.GOOS == "linux" {
+		return sys.SetAutoStart(method)
+	}
 	var err error
 	switch {
 	case method == autoStartService:
@@ -140,6 +150,9 @@ func (a *App) setServiceAutoStart(on bool) error {
 // serviceAutoStart is the program the service starts when this user logs
 // on; ok is false when the service is not there for this user.
 func (a *App) serviceAutoStart() (path string, ok bool) {
+	if runtime.GOOS == "linux" {
+		return "", false
+	}
 	if !a.serviceReady() {
 		return "", false
 	}

@@ -36,6 +36,9 @@ type Store struct {
 	locked     bool               // waiting for the password; nothing is saved meanwhile
 	sealed     vault.Envelope     // the locked file
 	key        *vault.PasswordKey // for EncryptPassword
+	keyringKey []byte
+	keyRef     string
+	lockReason string
 }
 
 func Open(dir string) (*Store, error) {

@@ -16,6 +16,7 @@ import { refreshPolicies } from '../../policies'
 defineProps<{ index: number }>()
 
 // ---- encryption at rest ----
+const accountMode = computed(() => state.app?.platform.os === 'linux' ? 'keyring' : 'windows')
 const encryption = computed(() => state.app?.encryption ?? '')
 
 async function askPassword(title: string): Promise<string | null> {
@@ -35,7 +36,7 @@ async function askPassword(title: string): Promise<string | null> {
   return r[0]
 }
 
-async function setMode(mode: '' | 'windows' | 'password') {
+async function setMode(mode: '' | 'windows' | 'keyring' | 'password') {
   if (mode === encryption.value && mode !== 'password') return
   let password = ''
   if (mode === 'password') {
@@ -49,7 +50,7 @@ async function setMode(mode: '' | 'windows' | 'password') {
 
 const encOn = computed({
   get: () => !!encryption.value,
-  set: (v) => setMode(v ? 'windows' : ''),
+  set: (v) => setMode(v ? accountMode.value : ''),
 })
 
 // ---- export ----
@@ -110,8 +111,8 @@ async function inspect() {
     imp.busy = false
   }
 }
-const platformName = (p: string) => (p === 'android' ? 'Android' : p === 'windows' ? 'Windows' : t('未知'))
-const foreign = computed(() => imp.info && imp.info.platform !== 'windows')
+const platformName = (p: string) => (p === 'android' ? 'Android' : p === 'windows' ? 'Windows' : p === 'linux' ? 'Ubuntu' : t('未知'))
+const foreign = computed(() => imp.info && imp.info.platform !== state.app?.platform.os)
 async function doImport() {
   if (imp.nodes && imp.replace && !(await confirmDialog(t('替换现有节点'), t('现有的分组、节点和分组代理都会被备份里的内容替换，确定吗？'), true, t('替换')))) return
   imp.busy = true
@@ -146,12 +147,12 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
       <div class="label">{{ t('加密保存节点和订阅') }}<span class="hint">{{ t('防止 profiles.json 被直接读取') }}</span></div>
       <div class="control"><span class="spacer" /><Switch v-model="encOn" /></div>
     </div>
-    <div v-if="encryption" class="modes">
-      <button class="mode" :class="{ on: encryption === 'windows' }" @click="setMode('windows')">
+    <div class="modes">
+      <button class="mode" :class="{ on: encryption === accountMode }" @click="setMode(accountMode)">
         <span class="radio" />
         <span>
-          <b>{{ t('跟随 Windows 账户') }}<span class="rec">{{ t('推荐') }}</span></b>
-          <span class="faint">{{ t('无需密码，开机自启照常工作。只有这台电脑的当前账户能打开；换电脑前先导出备份。') }}</span>
+          <b>{{ accountMode === 'keyring' ? t('桌面密钥环') : t('跟随 Windows 账户') }}<span class="rec">{{ t('推荐') }}</span></b>
+          <span class="faint">{{ accountMode === 'keyring' ? t('密钥保存在当前账户的桌面密钥环。锁定时暂停自动连接，原密文保持不变。') : t('无需密码，开机自启照常工作。只有这台电脑的当前账户能打开；换电脑前先导出备份。') }}</span>
         </span>
       </button>
       <button class="mode" :class="{ on: encryption === 'password' }" @click="encryption !== 'password' && setMode('password')">
@@ -173,7 +174,7 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
       <label class="check"><input v-model="exp.nodes" type="checkbox" /> {{ t('节点与订阅') }}<span class="faint">{{ t('含链式代理和分组代理') }}</span></label>
       <label class="check"><input v-model="exp.rules" type="checkbox" /> {{ t('分流规则') }}<span class="faint">{{ t('{0} 条规则', state.app?.settings.rules.filter((r) => r.kind !== 'ads' && r.kind !== 'scene').length ?? 0) }}</span></label>
       <label class="check"><input v-model="exp.appearance" type="checkbox" /> {{ t('外观') }}<span class="faint">{{ t('主题、主题色、语言') }}</span></label>
-      <label class="check"><input v-model="exp.settings" type="checkbox" /> {{ t('其他设置') }}<span class="faint">{{ t('DNS、测速、端口、TUN 等；端口和 TUN 只在 Windows 上导入') }}</span></label>
+      <label class="check"><input v-model="exp.settings" type="checkbox" /> {{ t('其他设置') }}<span class="faint">{{ t('DNS、测速、端口、TUN 等；端口和 TUN 只在相同平台导入') }}</span></label>
       <div class="enc-row">
         <span><Icon name="lock" :size="14" /> {{ t('用密码加密') }}</span>
         <Switch v-model="exp.encrypt" />

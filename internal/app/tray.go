@@ -29,14 +29,15 @@ type trayState struct {
 	icons  map[string][]byte // keyed by proxy mode: "", "system", "tun"
 }
 
-const trayNodeLimit = 20 // nodes listed directly in the tray menu
-
 func (a *App) startTray() {
 	sizes := []int{16, 20, 24, 32, 48}
 	a.tray.icons = map[string][]byte{
 		"":       icon.ICO(sizes, nil),
 		"system": icon.ICO(sizes, &icon.Green),
 		"tun":    icon.ICO(sizes, &icon.Red),
+	}
+	if goruntime.GOOS == "linux" {
+		a.tray.icons = map[string][]byte{"": icon.PNG(48, nil), "system": icon.PNG(48, &icon.Green), "tun": icon.PNG(48, &icon.Red)}
 	}
 	// the tray library reports its failures through the standard logger
 	log.SetFlags(0)
@@ -48,7 +49,7 @@ func (a *App) startTray() {
 		// takes the time-out for a failure and never sets the picture, the
 		// menu or the click handlers, which left a blank icon that did
 		// nothing. So the icon is added once the taskbar answers.
-		if !sys.TaskbarReady() {
+		if goruntime.GOOS == "windows" && !sys.TaskbarReady() {
 			a.log(i18n.T("等待任务栏就绪后再显示托盘图标"))
 			if !sys.WaitTaskbar(3 * time.Minute) {
 				a.log(i18n.T("任务栏 3 分钟内没有就绪，仍然尝试显示托盘图标"))
@@ -102,6 +103,31 @@ func (a *App) onTrayReady() {
 	a.tray.ready = true
 	a.tray.mu.Unlock()
 	a.rebuildTray()
+	if goruntime.GOOS == "linux" {
+		if a.autoStarted && !a.store.Locked() && a.store.Settings().CloseToTray && a.trayReady() {
+			wruntime.WindowHide(a.ctx)
+		}
+		go func() {
+			ticker := time.NewTicker(2 * time.Second)
+			defer ticker.Stop()
+			wasReady := a.trayReady()
+			for {
+				select {
+				case <-a.ctx.Done():
+					return
+				case <-ticker.C:
+					ready := a.trayReady()
+					if wasReady && !ready {
+						a.ShowWindow()
+					}
+					if ready != wasReady {
+						a.emitState()
+					}
+					wasReady = ready
+				}
+			}
+		}()
+	}
 }
 
 // refreshTray schedules a menu rebuild; bursts of state changes are coalesced.
@@ -139,6 +165,7 @@ func (a *App) rebuildTray() {
 
 	header("NextBox " + Version)
 	add(trayItem{label: i18n.T("显示主界面"), fn: a.ShowWindow})
+	add(trayItem{label: i18n.T("退出"), fn: a.Quit})
 	sep()
 	if st.Running {
 		add(trayItem{label: i18n.T("关闭代理"), fn: func() { a.Disconnect() }})
@@ -163,9 +190,8 @@ func (a *App) rebuildTray() {
 		}
 	}})
 
-	// Route modes and nodes are listed in the main menu rather than in
-	// submenus: the tray sits at the right edge of the screen, so Windows
-	// would open any submenu towards the left.
+	// Keep the tray short regardless of subscription size. Nodes are managed
+	// in the main window; route modes remain directly accessible here.
 	sep()
 	header(i18n.T("路由模式"))
 	for _, m := range []struct{ value, label string }{{"rule", i18n.T("规则分流")}, {"global", i18n.T("全局代理")}, {"direct", i18n.T("全部直连")}} {
@@ -178,41 +204,6 @@ func (a *App) rebuildTray() {
 			}
 		}})
 	}
-
-	sep()
-	profiles := a.store.Profiles(st.CurrentGroupID)
-	groupName := i18n.T("节点")
-	if g, ok := a.store.Group(st.CurrentGroupID); ok {
-		name := g.Name
-		if g.Default {
-			name = i18n.T("默认分组")
-		}
-		groupName = i18n.T("节点 · ") + name
-	}
-	header(groupName)
-	if len(profiles) == 0 {
-		header(i18n.T("当前分组没有节点"))
-	}
-	for _, p := range trayProfiles(profiles, st.SelectedID) {
-		label := p.Name
-		if p.Latency > 0 {
-			label += fmt.Sprintf("    %d ms", p.Latency)
-		}
-		id := p.ID
-		add(trayItem{label: label, check: true, checked: id == st.SelectedID, fn: func() {
-			if err := a.SelectProfile(id); err != nil {
-				a.emitError(err.Error())
-			}
-		}})
-	}
-	if len(profiles) > trayNodeLimit {
-		add(trayItem{label: fmt.Sprintf(i18n.T("更多节点…（共 %d 个）"), len(profiles)), fn: func() {
-			a.ShowWindow()
-			wruntime.EventsEmit(a.ctx, "navigate", "nodes")
-		}})
-	}
-	sep()
-	add(trayItem{label: i18n.T("退出"), fn: a.Quit})
 
 	// nothing that is shown changed (most state updates are about something
 	// else): leave the menu alone, it may be open
@@ -277,25 +268,11 @@ func trayClick(ctx context.Context, item *systray.MenuItem, fn func()) {
 	}()
 }
 
-// trayProfiles picks the nodes shown in the tray: the first trayNodeLimit,
-// always including the selected one.
-func trayProfiles(list []store.Profile, selected int64) []store.Profile {
-	if len(list) <= trayNodeLimit {
-		return list
-	}
-	out := append([]store.Profile(nil), list[:trayNodeLimit]...)
-	for _, p := range list[trayNodeLimit:] {
-		if p.ID == selected {
-			out[trayNodeLimit-1] = p
-		}
-	}
-	return out
-}
-
 // trayReady reports whether the tray icon exists, so that the window can be
 // hidden to it.
 func (a *App) trayReady() bool {
 	a.tray.mu.Lock()
-	defer a.tray.mu.Unlock()
-	return a.tray.ready
+	ready := a.tray.ready
+	a.tray.mu.Unlock()
+	return ready && (goruntime.GOOS != "linux" || sys.TaskbarReady())
 }

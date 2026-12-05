@@ -1,0 +1,11 @@
+#!/bin/sh
+# The desktop is always owned by the logged-in user; only the service is root.
+if [ "$(id -u)" -eq 0 ]; then
+    echo 'NextBox must be launched as your ordinary desktop user, without sudo.' >&2
+    exit 1
+fi
+if [ "${XDG_SESSION_TYPE:-x11}" != x11 ]; then
+    echo 'This NextBox package supports GNOME on X11. Choose Ubuntu on Xorg at login.' >&2
+    exit 1
+fi
+exec /usr/lib/nextbox/nextbox "$@"

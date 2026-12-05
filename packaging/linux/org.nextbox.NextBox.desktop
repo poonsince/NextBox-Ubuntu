@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NextBox
+Comment=Proxy profiles, routing and connections
+Exec=/usr/bin/nextbox
+Icon=nextbox
+Terminal=false
+Categories=Network;
+StartupWMClass=nextbox

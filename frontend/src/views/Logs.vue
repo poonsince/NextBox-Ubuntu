@@ -97,21 +97,34 @@ async function clear() {
 <style scoped>
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
 }
 .limit {
   width: 118px;
+  flex-shrink: 0;
 }
 .levels {
   width: 210px;
+  flex-shrink: 0;
+  max-width: 100%;
 }
 .toolbar .search {
   width: 240px;
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 100%;
 }
 .follow {
   cursor: pointer;
   margin-right: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.toolbar > .btn {
+  flex-shrink: 0;
 }
 .log {
   flex: 1;
